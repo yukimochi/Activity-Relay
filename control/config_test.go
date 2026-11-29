@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -101,21 +102,48 @@ func TestListConfig(t *testing.T) {
 func TestExportConfig(t *testing.T) {
 	RelayState.RedisClient.FlushAll(context.TODO()).Result()
 
-	app := configCmdInit()
-	buffer := new(bytes.Buffer)
-	app.SetOut(buffer)
-
-	app.SetArgs([]string{"export"})
-	app.Execute()
-
-	file, err := os.Open("../misc/test/blankConfig.json")
-	if err != nil {
-		t.Fatalf("Failed to open test resource file: %v", err)
+	dir := t.TempDir()
+	redirect := func(name string, stream **os.File) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		file, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		original := *stream
+		*stream = file
+		t.Cleanup(func() {
+			*stream = original
+			file.Close()
+		})
+		return path
 	}
-	jsonData, _ := io.ReadAll(file)
-	output := buffer.String()
-	if strings.Split(output, "\n")[0] != string(jsonData) {
-		t.Fatalf("Expected exported config to be '%s', but got '%s'", string(jsonData), strings.Split(output, "\n")[0])
+	stdoutPath := redirect("stdout", &os.Stdout)
+	stderrPath := redirect("stderr", &os.Stderr)
+
+	app := configCmdInit()
+	app.SetArgs([]string{"export"})
+	if err := app.Execute(); err != nil {
+		t.Fatal(err)
+	}
+
+	want, err := os.ReadFile("../misc/test/blankConfig.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(stdoutPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want)+"\n" {
+		t.Errorf("Unexpected stdout: got %q, want %q", got, string(want)+"\n")
+	}
+	stderr, err := os.ReadFile(stderrPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stderr) != 0 {
+		t.Errorf("Unexpected stderr: %q", stderr)
 	}
 }
 

@@ -2,6 +2,7 @@ package control
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
@@ -33,7 +34,7 @@ func configCmdInit() *cobra.Command {
 	var configExport = &cobra.Command{
 		Use:   "export",
 		Short: "Export all relay information",
-		Long:  "Export all relay information by JSON format.",
+		Long:  "Export all relay information as JSON to standard output.",
 		Run: func(cmd *cobra.Command, args []string) {
 			InitProxy(exportConfig, cmd, args)
 		},
@@ -130,7 +131,9 @@ func exportConfig(cmd *cobra.Command, _ []string) {
 		logrus.Error(err)
 		return
 	}
-	cmd.Println(string(jsonData))
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(jsonData)); err != nil {
+		logrus.Error(err)
+	}
 }
 
 func importConfig(cmd *cobra.Command, _ []string) {
